@@ -1645,80 +1645,68 @@
     }
 // === パート11/14 ここまで ===
 // === パート12/14 ここから ===
-    let heartbeatTimer = null;
-    let connectedRef = null;
-    let connectedHandler = null;
+    let heartbeatTimer = null, connectedRef = null, connectedHandler = null;
+
+    function shouldRecordLeaveAsReporter() {
+      const ids = new Array(myPlayerId);
+      const rKeys = Object.keys(remotePlayers);
+      for (let i = 0; i < rKeys.length; i++) { ids.push(Reflect.get(rKeys, i)); }
+      ids.sort();
+      return Reflect.get(ids, 0) === myPlayerId;
+    }
+
+    function setDisconnectHooks() {
+      if (!roomRef) return;
+      roomRef.child('players/' + myPlayerId).onDisconnect().remove();
+      roomRef.child('lastLeft').onDisconnect().set({ id: myPlayerId, name: player.name, ts: firebase.database.ServerValue.TIMESTAMP });
+    }
 
     function joinRoom(roomId) {
-      if (!fbDb) {
-        alert('Firebaseの設定（firebaseConfig）が未入力か読み込み中のため、オフラインモードで動作します。');
-        return;
-      }
+      if (!fbDb) { alert('Firebaseの設定が未入力か読み込み中のため、オフラインモードで動作します。'); return; }
       if (connectedRef && connectedHandler) {
         connectedRef.off('value', connectedHandler);
-        connectedRef = null;
-        connectedHandler = null;
+        connectedRef = null; connectedHandler = null;
       }
       if (roomRef) {
         roomRef.child('players/' + myPlayerId).remove();
+        roomRef.child('lastLeft').onDisconnect().cancel();
         roomRef.off();
       }
       if (heartbeatTimer) clearInterval(heartbeatTimer);
 
       currentRoomId = roomId || 'cinema-01';
       roomRef = fbDb.ref('rooms/' + currentRoomId);
-      const myPlayerNodeRef = roomRef.child('players/' + myPlayerId);
-      myPlayerNodeRef.onDisconnect().remove();
+      setDisconnectHooks();
       updateRoomBadge();
 
       connectedRef = fbDb.ref('.info/connected');
       connectedHandler = function(snap) {
-        if (snap.val() === true && roomRef) {
-          roomRef.child('players/' + myPlayerId).onDisconnect().remove();
-          syncMyPresence();
-        }
+        if (snap.val() === true && roomRef) { setDisconnectHooks(); syncMyPresence(); }
       };
       connectedRef.on('value', connectedHandler);
 
       heartbeatTimer = setInterval(function() {
-        if (!roomRef) return;
-        if (!inLobby) {
-          checkAndApplyAfk();
-          syncMyPresence();
-        }
+        if (roomRef && !inLobby) { checkAndApplyAfk(); syncMyPresence(); }
       }, 10000);
 
       let initialPlayersChecked = false;
       roomRef.child('players').on('value', function(snap) {
-        const val = snap.val() || {};
-        const ids = Object.keys(val);
-
+        const val = snap.val() || {}, ids = Object.keys(val);
         if (!initialPlayersChecked) {
           initialPlayersChecked = true;
           let otherActiveCount = 0;
           for (let i = 0; i < ids.length; i++) {
-            const oid = Reflect.get(ids, i);
-            const od = Reflect.get(val, oid);
+            const oid = Reflect.get(ids, i), od = Reflect.get(val, oid);
             if (oid !== myPlayerId && od) {
-              if (od.name === player.name) {
-                roomRef.child('players/' + oid).remove();
-                continue;
-              }
+              if (od.name === player.name) { roomRef.child('players/' + oid).remove(); continue; }
               if (!od.inLobby) otherActiveCount++;
             }
           }
           if (otherActiveCount === 0) {
-            currentVideoId = '';
-            currentPlaylistId = '';
-            currentPlaylistIndex = 0;
-            sharedPlaylistVids = new Array();
-            currentVideoTitle = '';
-            currentVideoAuthor = '';
-            lastAnnouncedVid = '';
-            pendingYtLoad = null;
-            updateTitleBadge();
-            roomRef.child('video').remove();
-            roomRef.child('videoMeta').remove();
+            currentVideoId = ''; currentPlaylistId = ''; currentPlaylistIndex = 0;
+            sharedPlaylistVids = new Array(); currentVideoTitle = ''; currentVideoAuthor = '';
+            lastAnnouncedVid = ''; pendingYtLoad = null; updateTitleBadge();
+            roomRef.child('video').remove(); roomRef.child('videoMeta').remove();
           }
         }
 
@@ -1730,24 +1718,21 @@
 
           let rp = Reflect.get(remotePlayers, id);
           if (rp && d.joinedAt && rp.joinedAt && d.joinedAt > rp.joinedAt) {
-            renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rp.name + ' が退室しました', color: '#94a3b8', isPlayer: false, soundType: 'none' });
+            if (shouldRecordLeaveAsReporter()) pushChatMessage('sys', 'シアター案内', rp.name + ' が退室しました', '#94a3b8', false, 'none');
             if (rp.mesh) scene.remove(rp.mesh);
             if (rp.labelEl) rp.labelEl.remove();
-            Reflect.deleteProperty(remotePlayers, id);
-            rp = null;
+            Reflect.deleteProperty(remotePlayers, id); rp = null;
           }
           if (!rp) {
             rp = { id: id, role: 'player', name: d.name, r: d.r, c: d.c, color: d.color, hex: d.hex, style: d.style, inLobby: d.inLobby, isAfk: !!d.isAfk, hasAiKey: !!d.hasAiKey, joinedAt: d.joinedAt || 0, tx: 0, ty: 0, tz: 0 };
-            createActor3D(rp);
-            Reflect.set(remotePlayers, id, rp);
+            createActor3D(rp); Reflect.set(remotePlayers, id, rp);
           }
           rp.name = d.name; rp.r = d.r; rp.c = d.c; rp.color = d.color; rp.hex = d.hex; rp.style = d.style; rp.inLobby = d.inLobby;
           rp.isAfk = !!d.isAfk; rp.hasAiKey = !!d.hasAiKey; rp.joinedAt = d.joinedAt || 0;
           const pos = seatPos(d.r, d.c);
           rp.tx = pos.x; rp.ty = pos.y; rp.tz = pos.z;
           applyPlayerStyle(rp);
-          rp.mesh.visible = !d.inLobby;
-          rp.labelEl.style.display = d.inLobby ? 'none' : 'flex';
+          rp.mesh.visible = !d.inLobby; rp.labelEl.style.display = d.inLobby ? 'none' : 'flex';
         }
 
         const curIds = Object.keys(remotePlayers);
@@ -1757,29 +1742,30 @@
             const rem = Reflect.get(remotePlayers, cid);
             Reflect.deleteProperty(remotePlayers, cid);
             if (rem) {
-              renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rem.name + ' が退室しました', color: '#94a3b8', isPlayer: false, soundType: 'none' });
+              if (shouldRecordLeaveAsReporter()) pushChatMessage('sys', 'シアター案内', rem.name + ' が退室しました', '#94a3b8', false, 'none');
               if (rem.mesh) scene.remove(rem.mesh);
               if (rem.labelEl) rem.labelEl.remove();
             }
           }
         }
-        updateRoomBadge();
-        wakeRender(1600);
+        updateRoomBadge(); wakeRender(1600);
       });
 
       syncMyPresence();
-
-      logMsgs.innerHTML = '';
-      recentChatHistory.length = 0;
+      logMsgs.innerHTML = ''; recentChatHistory.length = 0;
       let initialMsgsLoaded = false;
 
       roomRef.child('messages').limitToLast(40).once('value', function(initSnap) {
-        initSnap.forEach(function(childSnap) {
-          const m = childSnap.val();
-          if (m) renderChatItem(m);
-        });
+        initSnap.forEach(function(childSnap) { const m = childSnap.val(); if (m) renderChatItem(m); });
         initialMsgsLoaded = true;
-        pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#94a3b8', false, 'join');
+        roomRef.child('lastLeft').once('value', function(leftSnap) {
+          const leftData = leftSnap.val();
+          if (leftData && leftData.name) {
+            roomRef.child('lastLeft').remove();
+            pushChatMessage('sys', 'シアター案内', leftData.name + ' が退室しました', '#94a3b8', false, 'none');
+          }
+          pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#94a3b8', false, 'join');
+        });
       });
 
       roomRef.child('messages').limitToLast(40).on('child_added', function(snap) {
@@ -1790,84 +1776,47 @@
           const isRecent = !msg.ts || (Date.now() - msg.ts < 15000);
           if (isRecent && msg.isPlayer && msg.senderId !== myPlayerId && isMyActiveAiHost()) {
             const senderRp = Reflect.get(remotePlayers, msg.senderId);
-            if (senderRp && !senderRp.inLobby) {
-              const near = getNearbyNpc(senderRp);
-              if (near) askGeminiNpc(near, msg.text);
-            }
+            if (senderRp && !senderRp.inLobby) { const near = getNearbyNpc(senderRp); if (near) askGeminiNpc(near, msg.text); }
           }
         }
       });
 
       roomRef.child('messages').on('value', function(snap) {
-        if (!snap.exists()) {
-          logMsgs.innerHTML = '';
-          recentChatHistory.length = 0;
-        }
+        if (!snap.exists()) { logMsgs.innerHTML = ''; recentChatHistory.length = 0; }
       });
 
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
-        if (!v || !v.id) {
-          pendingYtLoad = null;
-          return;
-        }
+        if (!v || !v.id) { pendingYtLoad = null; return; }
         if (v.updatedBy === myPlayerId) return;
         if (v.announcedVid) lastAnnouncedVid = v.announcedVid;
         lockYtSync(3000);
-        const nextList = v.listId || '';
-        const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
-        const nextIdx = (typeof v.index === 'number') ? v.index : 0;
-        const syncedPos = calcSyncedTime(v);
-        const wantPlay = (v.state === 'play');
-
-        currentPlaylistId = nextList;
-        sharedPlaylistVids = incomingVids.slice();
-        currentPlaylistIndex = nextIdx;
+        const nextList = v.listId || '', incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
+        const nextIdx = (typeof v.index === 'number') ? v.index : 0, syncedPos = calcSyncedTime(v), wantPlay = (v.state === 'play');
+        currentPlaylistId = nextList; sharedPlaylistVids = incomingVids.slice(); currentPlaylistIndex = nextIdx;
 
         if (v.state === 'ended') {
-          currentVideoId = v.id;
-          pendingYtLoad = null;
-          lockYtSync(3500);
+          currentVideoId = v.id; pendingYtLoad = null; lockYtSync(3500);
           if (ytPlayer && ytPlayerReady && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
           return;
         }
-
-        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid) {
-          fetchYtMeta(v.id, true);
-        }
-
+        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid) fetchYtMeta(v.id, true);
         if (currentMode !== 'screen') {
           currentVideoId = v.id;
           pendingYtLoad = { vid: v.id, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay, playlistVids: incomingVids };
-          if (ytPlayer && ytPlayerReady && ytPlayer.cueVideoById) {
-            ytPlayer.cueVideoById({ videoId: v.id, startSeconds: syncedPos });
-          }
+          if (ytPlayer && ytPlayerReady && ytPlayer.cueVideoById) ytPlayer.cueVideoById({ videoId: v.id, startSeconds: syncedPos });
           return;
         }
-
-        if (!ytPlayer) {
-          loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
-          return;
-        }
-
+        if (!ytPlayer) { loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids); return; }
         if (!ytPlayerReady) {
           currentVideoId = v.id;
           pendingYtLoad = { vid: v.id, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay, playlistVids: incomingVids };
           return;
         }
-
-        if (v.id !== currentVideoId) {
-          currentVideoId = v.id;
-          playSingleVideoDirectly(v.id, syncedPos, wantPlay);
-          return;
-        }
-
+        if (v.id !== currentVideoId) { currentVideoId = v.id; playSingleVideoDirectly(v.id, syncedPos, wantPlay); return; }
         if (ytPlayer.seekTo) {
           const curLocal = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-          if (Math.abs(curLocal - syncedPos) > 1.5) {
-            lastKnownPlayTime = syncedPos;
-            ytPlayer.seekTo(syncedPos, true);
-          }
+          if (Math.abs(curLocal - syncedPos) > 1.5) { lastKnownPlayTime = syncedPos; ytPlayer.seekTo(syncedPos, true); }
           if (wantPlay) ytPlayer.playVideo();
           if (v.state === 'pause') ytPlayer.pauseVideo();
         }
@@ -1876,26 +1825,16 @@
       roomRef.child('videoMeta').on('value', function(snap) {
         const meta = snap.val();
         if (!meta) {
-          currentVideoTitle = '';
-          currentVideoAuthor = '';
-          currentVideoMemo = '';
-          document.getElementById('yt-memo-input').value = '';
-          updateTitleBadge();
-          return;
+          currentVideoTitle = ''; currentVideoAuthor = ''; currentVideoMemo = '';
+          document.getElementById('yt-memo-input').value = ''; updateTitleBadge(); return;
         }
-        currentVideoTitle = meta.title || '';
-        currentVideoAuthor = meta.author || '';
-        currentVideoMemo = meta.memo || '';
+        currentVideoTitle = meta.title || ''; currentVideoAuthor = meta.author || ''; currentVideoMemo = meta.memo || '';
         if (meta.announcedVid) lastAnnouncedVid = meta.announcedVid;
-        document.getElementById('yt-memo-input').value = currentVideoMemo;
-        updateTitleBadge();
+        document.getElementById('yt-memo-input').value = currentVideoMemo; updateTitleBadge();
       });
 
       roomRef.child('closed').on('value', function(snap) {
-        if (snap.val() === true) {
-          apiLimitReached = true;
-          document.getElementById('closed-overlay').style.display = 'flex';
-        }
+        if (snap.val() === true) { apiLimitReached = true; document.getElementById('closed-overlay').style.display = 'flex'; }
       });
     }
 // === パート12/14 ここまで ===
