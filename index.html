@@ -1,4 +1,4 @@
-<!-- === パート1/13 ここから === -->
+<!-- === パート1/14 ここから === -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -108,8 +108,8 @@
     color: #94a3b8;
     pointer-events: none;
   }
-/* === パート1/13 ここまで === */
-/* === パート2/13 ここから === */
+/* === パート1/14 ここまで === */
+/* === パート2/14 ここから === */
   #lobby-overlay {
     display: flex;
     position: fixed;
@@ -288,8 +288,8 @@
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
 </head>
-<!-- === パート2/13 ここまで === -->
-<!-- === パート3/13 ここから === -->
+<!-- === パート2/14 ここまで === -->
+<!-- === パート3/14 ここから === -->
 <body>
   <header>
     <div class="btn-group">
@@ -403,8 +403,8 @@
       <button id="btn-reenter" class="active" style="width:100%; justify-content:center; padding:10px; font-weight:bold;">シアター（観客席）に入室する</button>
     </div>
   </div>
-<!-- === パート3/13 ここまで === -->
-<!-- === パート4/13 ここから === -->
+<!-- === パート3/14 ここまで === -->
+<!-- === パート4/14 ここから === -->
 <script>
 // === JavaScript 開始 ===
 
@@ -568,8 +568,8 @@
         scene.add(group);
       }
     }
-// === パート4/13 ここまで ===
-// === パート5/13 ここから ===
+// === パート4/14 ここまで ===
+// === パート5/14 ここから ===
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -701,8 +701,8 @@
       }
       return g;
     }
-// === パート5/13 ここまで ===
-// === パート6/13 ここから ===
+// === パート5/14 ここまで ===
+// === パート6/14 ここから ===
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -932,8 +932,8 @@
       }
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-// === パート6/13 ここまで ===
-// === パート7/13 ここから ===
+// === パート6/14 ここまで ===
+// === パート7/14 ここから ===
     let soundOn = true;
     let sharedAudioCtx = null;
     let currentVideoTitle = '';
@@ -1145,8 +1145,8 @@
         }
       } catch (e) {}
     }
-// === パート7/13 ここまで ===
-// === パート8/13 ここから ===
+// === パート7/14 ここまで ===
+// === パート8/14 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
     let currentPlaylistIndex = 0;
@@ -1247,8 +1247,8 @@
         renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
       }
     }
-// === パート8/13 ここまで ===
-// === パート9/13 ここから ===
+// === パート8/14 ここまで ===
+// === パート9/14 ここから ===
     function handleSend() {
       const inp = document.getElementById('chat-input');
       let txt = inp.value.trim();
@@ -1412,7 +1412,7 @@
         }
       } catch (e) {}
     }
-// === パート9/13 ここまで ===
+// === パート9/14 ここまで ===
 // === パート10/14 ここから ===
     let isFetchingPlaylistIds = false, initialTargetVid = '', seekWatchTimer = null, lastKnownPlayTime = 0, isDraggingCustomSeek = false;
 
@@ -1646,11 +1646,18 @@
 // === パート11/14 ここまで ===
 // === パート12/14 ここから ===
     let heartbeatTimer = null;
+    let connectedRef = null;
+    let connectedHandler = null;
 
     function joinRoom(roomId) {
       if (!fbDb) {
         alert('Firebaseの設定（firebaseConfig）が未入力か読み込み中のため、オフラインモードで動作します。');
         return;
+      }
+      if (connectedRef && connectedHandler) {
+        connectedRef.off('value', connectedHandler);
+        connectedRef = null;
+        connectedHandler = null;
       }
       if (roomRef) {
         roomRef.child('players/' + myPlayerId).remove();
@@ -1660,8 +1667,18 @@
 
       currentRoomId = roomId || 'cinema-01';
       roomRef = fbDb.ref('rooms/' + currentRoomId);
-      roomRef.child('players/' + myPlayerId).onDisconnect().remove();
+      const myPlayerNodeRef = roomRef.child('players/' + myPlayerId);
+      myPlayerNodeRef.onDisconnect().remove();
       updateRoomBadge();
+
+      connectedRef = fbDb.ref('.info/connected');
+      connectedHandler = function(snap) {
+        if (snap.val() === true && roomRef) {
+          roomRef.child('players/' + myPlayerId).onDisconnect().remove();
+          syncMyPresence();
+        }
+      };
+      connectedRef.on('value', connectedHandler);
 
       heartbeatTimer = setInterval(function() {
         if (!roomRef) return;
@@ -1712,6 +1729,13 @@
           if (!d || d.name === player.name) continue;
 
           let rp = Reflect.get(remotePlayers, id);
+          if (rp && d.joinedAt && rp.joinedAt && d.joinedAt > rp.joinedAt) {
+            renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rp.name + ' が退室しました', color: '#94a3b8', isPlayer: false, soundType: 'none' });
+            if (rp.mesh) scene.remove(rp.mesh);
+            if (rp.labelEl) rp.labelEl.remove();
+            Reflect.deleteProperty(remotePlayers, id);
+            rp = null;
+          }
           if (!rp) {
             rp = { id: id, role: 'player', name: d.name, r: d.r, c: d.c, color: d.color, hex: d.hex, style: d.style, inLobby: d.inLobby, isAfk: !!d.isAfk, hasAiKey: !!d.hasAiKey, joinedAt: d.joinedAt || 0, tx: 0, ty: 0, tz: 0 };
             createActor3D(rp);
@@ -1742,6 +1766,8 @@
         updateRoomBadge();
         wakeRender(1600);
       });
+
+      syncMyPresence();
 
       logMsgs.innerHTML = '';
       recentChatHistory.length = 0;
@@ -1871,8 +1897,6 @@
           document.getElementById('closed-overlay').style.display = 'flex';
         }
       });
-
-      syncMyPresence();
     }
 // === パート12/14 ここまで ===
 // === パート13/14 ここから ===
