@@ -1753,10 +1753,14 @@
 
       syncMyPresence();
       logMsgs.innerHTML = ''; recentChatHistory.length = 0;
+      const seenMsgKeys = {};
       let initialMsgsLoaded = false;
 
       roomRef.child('messages').limitToLast(40).once('value', function(initSnap) {
-        initSnap.forEach(function(childSnap) { const m = childSnap.val(); if (m) renderChatItem(m); });
+        initSnap.forEach(function(childSnap) {
+          const k = childSnap.key, m = childSnap.val();
+          if (k && m && !Reflect.get(seenMsgKeys, k)) { Reflect.set(seenMsgKeys, k, true); renderChatItem(m); }
+        });
         initialMsgsLoaded = true;
         roomRef.child('lastLeft').once('value', function(leftSnap) {
           const leftData = leftSnap.val();
@@ -1770,8 +1774,9 @@
 
       roomRef.child('messages').limitToLast(40).on('child_added', function(snap) {
         if (!initialMsgsLoaded) return;
-        const msg = snap.val();
-        if (msg) {
+        const k = snap.key, msg = snap.val();
+        if (k && msg && !Reflect.get(seenMsgKeys, k)) {
+          Reflect.set(seenMsgKeys, k, true);
           renderChatItem(msg);
           const isRecent = !msg.ts || (Date.now() - msg.ts < 15000);
           if (isRecent && msg.isPlayer && msg.senderId !== myPlayerId && isMyActiveAiHost()) {
