@@ -934,13 +934,7 @@
     }
 // === パート6/14 ここまで ===
 // === パート7/15 ここから ===
-    let soundOn = true;
-    let sharedAudioCtx = null;
-    let currentVideoTitle = '';
-    let currentVideoAuthor = '';
-    let currentVideoMemo = '';
-    let currentPlaylistId = '';
-    let lastAnnouncedVid = '';
+    let soundOn = true, sharedAudioCtx = null, currentVideoTitle = '', currentVideoAuthor = '', currentVideoMemo = '', currentPlaylistId = '', lastAnnouncedVid = '';
     const recentChatHistory = new Array();
 
     function ensureAudioCtx() {
@@ -956,17 +950,10 @@
       try {
         const ctx = ensureAudioCtx();
         if (!ctx) return;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(520, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.065);
-        gain.gain.setValueAtTime(0.06, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.085);
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(520, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.065);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.085);
       } catch (e) {}
     }
 
@@ -975,24 +962,14 @@
       try {
         const ctx = ensureAudioCtx();
         if (!ctx) return;
-        const now = ctx.currentTime;
-        const osc1 = ctx.createOscillator();
-        const gain1 = ctx.createGain();
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(587.33, now);
-        gain1.gain.setValueAtTime(0.035, now);
-        gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
-        osc1.connect(gain1); gain1.connect(ctx.destination);
-        osc1.start(now); osc1.stop(now + 0.19);
-
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(880, now + 0.09);
-        gain2.gain.setValueAtTime(0.035, now + 0.09);
-        gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
-        osc2.connect(gain2); gain2.connect(ctx.destination);
-        osc2.start(now + 0.09); osc2.stop(now + 0.33);
+        const now = ctx.currentTime, osc1 = ctx.createOscillator(), gain1 = ctx.createGain();
+        osc1.type = 'sine'; osc1.frequency.setValueAtTime(587.33, now);
+        gain1.gain.setValueAtTime(0.035, now); gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+        osc1.connect(gain1); gain1.connect(ctx.destination); osc1.start(now); osc1.stop(now + 0.19);
+        const osc2 = ctx.createOscillator(), gain2 = ctx.createGain();
+        osc2.type = 'sine'; osc2.frequency.setValueAtTime(880, now + 0.09);
+        gain2.gain.setValueAtTime(0.035, now + 0.09); gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+        osc2.connect(gain2); gain2.connect(ctx.destination); osc2.start(now + 0.09); osc2.stop(now + 0.33);
       } catch (e) {}
     }
 
@@ -1010,24 +987,17 @@
         if (data.soundType === 'join') playJoinSound();
         else if (data.soundType !== 'none') playPopSound();
       }
-
       if (data.senderId !== 'sys') {
         recentChatHistory.push(data.name + ': ' + data.text);
         if (recentChatHistory.length > 15) recentChatHistory.shift();
       }
-
       const box = document.createElement('div'); box.className = 'msg-box'; box.style.borderLeftColor = data.color || '#64748b';
       if (data.localMsgKey) box.setAttribute('data-msg-key', data.localMsgKey);
-      const senderDiv = document.createElement('div');
-      senderDiv.className = 'msg-sender';
-      senderDiv.style.color = data.color || '#cbd5e1';
-      senderDiv.textContent = data.name;
-      const bodyDiv = document.createElement('div');
-      bodyDiv.textContent = data.text;
+      const senderDiv = document.createElement('div'); senderDiv.className = 'msg-sender'; senderDiv.style.color = data.color || '#cbd5e1'; senderDiv.textContent = data.name;
+      const bodyDiv = document.createElement('div'); bodyDiv.textContent = data.text;
 
       if (data.videoId && typeof data.videoId === 'string') {
-        bodyDiv.className = 'msg-video-link';
-        bodyDiv.title = 'クリックしてこの動画を最初から再生';
+        bodyDiv.className = 'msg-video-link'; bodyDiv.title = 'クリックしてこの動画を最初から再生';
         bodyDiv.onclick = function() {
           if (inLobby) return;
           if (!confirm('この動画を2人のスクリーンで最初から再生しますか？\n' + data.text)) return;
@@ -1035,37 +1005,21 @@
           loadYtVideo(data.videoId, true, '', 0, 0, true);
         };
       } else if (data.name === '上映案内' && data.text && data.text.indexOf('♪ 再生開始:') === 0) {
-        bodyDiv.className = 'msg-video-link';
-        bodyDiv.title = '過去の記録：クリックでタイトル検索を開く';
+        bodyDiv.className = 'msg-video-link'; bodyDiv.title = '過去の記録：クリックでタイトル検索を開く';
         bodyDiv.onclick = function() {
-          const m = data.text.match(/「([^」]+)」/);
-          const q = m ? Reflect.get(m, 1) : data.text;
-          const searchUrl = 'https:' + '//www.youtube.' + 'com/results?search_query=' + encodeURIComponent(q);
-          window.open(searchUrl, '_blank', 'noopener');
+          const m = data.text.match(/「([^」]+)」/), q = m ? Reflect.get(m, 1) : data.text;
+          window.open('https:' + '//www.youtube.' + 'com/results?search_query=' + encodeURIComponent(q), '_blank', 'noopener');
         };
       }
 
-      box.appendChild(senderDiv);
-      box.appendChild(bodyDiv);
-      logMsgs.appendChild(box);
-      while (logMsgs.children.length > 250) {
-        logMsgs.removeChild(logMsgs.firstChild);
-      }
+      box.appendChild(senderDiv); box.appendChild(bodyDiv); logMsgs.appendChild(box);
+      while (logMsgs.children.length > 250) { logMsgs.removeChild(logMsgs.firstChild); }
       logMsgs.scrollTop = logMsgs.scrollHeight;
 
       if (isRecent) {
-        if (data.senderId === myPlayerId) {
-          if (!inLobby) showBubble(player, data.text);
-        } else if (Reflect.get(remotePlayers, data.senderId)) {
-          const rp = Reflect.get(remotePlayers, data.senderId);
-          if (!rp.inLobby) showBubble(rp, data.text);
-        } else {
-          for (let i = 0; i < npcs.length; i++) {
-            const n = Reflect.get(npcs, i);
-            if (n.id === data.senderId) showBubble(n, data.text);
-          }
-        }
-
+        if (data.senderId === myPlayerId) { if (!inLobby) showBubble(player, data.text); }
+        else if (Reflect.get(remotePlayers, data.senderId)) { const rp = Reflect.get(remotePlayers, data.senderId); if (!rp.inLobby) showBubble(rp, data.text); }
+        else { for (let i = 0; i < npcs.length; i++) { const n = Reflect.get(npcs, i); if (n.id === data.senderId) showBubble(n, data.text); } }
         if (danmakuOn && data.isPlayer && currentMode === 'screen') {
           const d = document.createElement('div'); d.className = 'danmaku-item';
           d.style.top = (Math.floor(Math.random() * 75) + 10) + '%'; d.textContent = data.text;
@@ -1085,11 +1039,19 @@
         if (total <= 400) return;
         let removeCount = total - 400;
         snap.forEach(function(childSnap) {
-          if (removeCount > 0 && childSnap.key) {
-            removeCount--;
-            roomRef.child('messages/' + childSnap.key).remove();
-          }
+          if (removeCount > 0 && childSnap.key) { removeCount--; roomRef.child('messages/' + childSnap.key).remove(); }
         });
+      });
+    }
+
+    function writeChatItemToRoom(item) {
+      const newRef = roomRef.child('messages').push(), msgKey = newRef.key;
+      newRef.set(item, function(err) {
+        if (err) {
+          const badEl = logMsgs.querySelector('[data-msg-key="' + msgKey + '"]');
+          if (badEl) badEl.remove();
+          showPrivateError('文字数上限を超えているため送信できませんでした（この通知はあなただけに表示されています）。');
+        } else { trimOldRoomMessages(); }
       });
     }
 
@@ -1098,25 +1060,21 @@
       if (soundType) item.soundType = soundType;
       if (videoId) item.videoId = videoId;
       if (roomRef) {
-        const newRef = roomRef.child('messages').push();
-        const msgKey = newRef.key;
-        newRef.set(item, function(err) {
-          if (err) {
-            const badEl = logMsgs.querySelector('[data-msg-key="' + msgKey + '"]');
-            if (badEl) badEl.remove();
-            showPrivateError('文字数上限を超えているため送信できませんでした（この通知はあなただけに表示されています）。');
-          } else {
-            trimOldRoomMessages();
-          }
-        });
-      } else {
-        renderChatItem(item);
-      }
+        if (senderId === 'sys' && name === 'シアター案内') {
+          roomRef.child('messages').limitToLast(1).once('value', function(snap) {
+            let isDupLast = false;
+            snap.forEach(function(childSnap) {
+              const lastMsg = childSnap.val();
+              if (lastMsg && lastMsg.name === 'シアター案内' && lastMsg.text === text) isDupLast = true;
+            });
+            if (!isDupLast) writeChatItemToRoom(item);
+          });
+        } else { writeChatItemToRoom(item); }
+      } else { renderChatItem(item); }
     }
 
     function triggerClosedTheater() {
-      apiLimitReached = true;
-      document.getElementById('closed-overlay').style.display = 'flex';
+      apiLimitReached = true; document.getElementById('closed-overlay').style.display = 'flex';
       if (roomRef) roomRef.child('closed').set(true);
     }
 
@@ -1134,40 +1092,29 @@
         roomRef.child('videoMeta').set({ title: title, author: author, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
         if (vid) roomRef.child('video/announcedVid').set(vid);
       }
-      const label = '♪ 再生開始: 「' + title + '」' + (author ? ' / ' + author : '');
-      pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none', vid || '');
+      pushChatMessage('sys', '上映案内', '♪ 再生開始: 「' + title + '」' + (author ? ' / ' + author : ''), '#fde047', false, 'none', vid || '');
     }
 
     function syncVideoInfoAndLog(vid, title, author, shouldBroadcastLog) {
       if (!title) return;
       const changed = (vid && vid !== lastAnnouncedVid) || (!vid && title !== currentVideoTitle);
-      currentVideoTitle = title;
-      currentVideoAuthor = author || '';
-      updateTitleBadge();
+      currentVideoTitle = title; currentVideoAuthor = author || ''; updateTitleBadge();
       if (shouldBroadcastLog && changed) {
         if (roomRef && vid) {
           roomRef.child('video/announcedVid').once('value', function(snap) {
-            if (snap.val() === vid) {
-              lastAnnouncedVid = vid;
-              return;
-            }
+            if (snap.val() === vid) { lastAnnouncedVid = vid; return; }
             postVideoAnnounceIfNeeded(vid, currentVideoTitle, currentVideoAuthor);
           });
-        } else {
-          postVideoAnnounceIfNeeded(vid, currentVideoTitle, currentVideoAuthor);
-        }
+        } else { postVideoAnnounceIfNeeded(vid, currentVideoTitle, currentVideoAuthor); }
       }
     }
 
     async function fetchYtMeta(vid, shouldBroadcastLog) {
       if (!vid) return;
-      const oembedHost = 'https:' + '//noembed.' + 'com/embed?url=https%3A%2F%2Fwww.youtube.' + 'com%2Fwatch%3Fv%3D';
       try {
-        const res = await fetch(oembedHost + encodeURIComponent(vid));
+        const res = await fetch('https:' + '//noembed.' + 'com/embed?url=https%3A%2F%2Fwww.youtube.' + 'com%2Fwatch%3Fv%3D' + encodeURIComponent(vid));
         const data = await res.json();
-        if (data && data.title) {
-          syncVideoInfoAndLog(vid, data.title, data.author_name || '', shouldBroadcastLog);
-        }
+        if (data && data.title) syncVideoInfoAndLog(vid, data.title, data.author_name || '', shouldBroadcastLog);
       } catch (e) {}
     }
 // === パート7/15 ここまで ===
@@ -1438,7 +1385,7 @@
       } catch (e) {}
     }
 // === パート9/14 ここまで ===
-// === パート10/14 ここから ===
+// === パート10/15 ここから ===
     let isFetchingPlaylistIds = false, initialTargetVid = '', seekWatchTimer = null, lastKnownPlayTime = 0, isDraggingCustomSeek = false;
 
     function fmtSecText(s) {
@@ -1465,6 +1412,7 @@
       const dur = ytPlayer.getDuration ? ytPlayer.getDuration() : 0;
       let nextTime = Math.max(0, Number(targetSec) || 0);
       if (dur > 0 && nextTime > dur - 0.5) nextTime = Math.max(0, dur - 0.5);
+      isVideoEndedLocally = false;
       unlockYtSync();
       lastKnownPlayTime = nextTime;
       ytPlayer.seekTo(nextTime, true);
@@ -1486,10 +1434,22 @@
         if (!ytPlayer || !ytPlayerReady || !ytPlayer.getCurrentTime) return;
         const cur = ytPlayer.getCurrentTime(), dur = ytPlayer.getDuration ? ytPlayer.getDuration() : 0;
         updateCustomSeekUi(cur, dur);
+        if (isVideoEndedLocally || isSyncingYt) {
+          lastKnownPlayTime = cur;
+          return;
+        }
         if (!ytPlayer.getPlayerState || ytPlayer.getPlayerState() !== 1) return;
+        if (dur > 0 && (dur - cur) < 2.0) {
+          lastKnownPlayTime = cur;
+          return;
+        }
+        if (cur < 0.8 && lastKnownPlayTime > 3.0) {
+          lastKnownPlayTime = cur;
+          return;
+        }
         const diff = Math.abs(cur - lastKnownPlayTime);
         lastKnownPlayTime = cur;
-        if (!isSyncingYt && roomRef && diff > 2.5) {
+        if (roomRef && diff > 2.5) {
           lastBroadcastSig = '';
           broadcastCurrentPlayerState('play');
         }
@@ -1503,6 +1463,7 @@
 
     function restartCurrentVideo() {
       if (!currentVideoId) return;
+      isVideoEndedLocally = false;
       if (sharedPlaylistVids.length > 0) {
         unlockYtSync();
         lastBroadcastSig = '';
@@ -1523,6 +1484,7 @@
       if (!vid || !ytPlayer || !ytPlayerReady) return;
       const targetSeek = (typeof seekTime === 'number') ? seekTime : 0;
       const shouldPlay = (autoPlay !== false);
+      isVideoEndedLocally = false;
       lockYtSync(1200);
       lastKnownPlayTime = targetSeek;
       ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
@@ -1552,7 +1514,7 @@
       playSingleVideoDirectly(firstVid, 0, true);
       return true;
     }
-// === パート10/14 ここまで ===
+// === パート10/15 ここまで ===
 // === パート11/14 ここから ===
     let isVideoEndedLocally = false;
 
