@@ -933,7 +933,7 @@
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
 // === パート6/14 ここまで ===
-// === パート7/14 ここから ===
+// === パート7/15 ここから ===
     let soundOn = true;
     let sharedAudioCtx = null;
     let currentVideoTitle = '';
@@ -1007,11 +1007,8 @@
     function renderChatItem(data) {
       const isRecent = !data.ts || (Date.now() - data.ts < 15000);
       if (isRecent) {
-        if (data.soundType === 'join') {
-          playJoinSound();
-        } else if (data.soundType !== 'none') {
-          playPopSound();
-        }
+        if (data.soundType === 'join') playJoinSound();
+        else if (data.soundType !== 'none') playPopSound();
       }
 
       if (data.senderId !== 'sys') {
@@ -1050,7 +1047,11 @@
 
       box.appendChild(senderDiv);
       box.appendChild(bodyDiv);
-      logMsgs.appendChild(box); logMsgs.scrollTop = logMsgs.scrollHeight;
+      logMsgs.appendChild(box);
+      while (logMsgs.children.length > 250) {
+        logMsgs.removeChild(logMsgs.firstChild);
+      }
+      logMsgs.scrollTop = logMsgs.scrollHeight;
 
       if (isRecent) {
         if (data.senderId === myPlayerId) {
@@ -1074,13 +1075,21 @@
     }
 
     function showPrivateError(msgText) {
-      renderChatItem({
-        senderId: 'sys',
-        name: '送信エラー',
-        text: msgText,
-        color: '#f87171',
-        isPlayer: false,
-        soundType: 'none'
+      renderChatItem({ senderId: 'sys', name: '送信エラー', text: msgText, color: '#f87171', isPlayer: false, soundType: 'none' });
+    }
+
+    function trimOldRoomMessages() {
+      if (!roomRef) return;
+      roomRef.child('messages').limitToLast(420).once('value', function(snap) {
+        const total = snap.numChildren();
+        if (total <= 400) return;
+        let removeCount = total - 400;
+        snap.forEach(function(childSnap) {
+          if (removeCount > 0 && childSnap.key) {
+            removeCount--;
+            roomRef.child('messages/' + childSnap.key).remove();
+          }
+        });
       });
     }
 
@@ -1096,6 +1105,8 @@
             const badEl = logMsgs.querySelector('[data-msg-key="' + msgKey + '"]');
             if (badEl) badEl.remove();
             showPrivateError('文字数上限を超えているため送信できませんでした（この通知はあなただけに表示されています）。');
+          } else {
+            trimOldRoomMessages();
           }
         });
       } else {
@@ -1117,6 +1128,16 @@
       badge.textContent = txt;
     }
 
+    function postVideoAnnounceIfNeeded(vid, title, author) {
+      if (vid) lastAnnouncedVid = vid;
+      if (roomRef) {
+        roomRef.child('videoMeta').set({ title: title, author: author, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
+        if (vid) roomRef.child('video/announcedVid').set(vid);
+      }
+      const label = '♪ 再生開始: 「' + title + '」' + (author ? ' / ' + author : '');
+      pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none', vid || '');
+    }
+
     function syncVideoInfoAndLog(vid, title, author, shouldBroadcastLog) {
       if (!title) return;
       const changed = (vid && vid !== lastAnnouncedVid) || (!vid && title !== currentVideoTitle);
@@ -1124,13 +1145,17 @@
       currentVideoAuthor = author || '';
       updateTitleBadge();
       if (shouldBroadcastLog && changed) {
-        if (vid) lastAnnouncedVid = vid;
-        if (roomRef) {
-          roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
-          if (vid) roomRef.child('video/announcedVid').set(vid);
+        if (roomRef && vid) {
+          roomRef.child('video/announcedVid').once('value', function(snap) {
+            if (snap.val() === vid) {
+              lastAnnouncedVid = vid;
+              return;
+            }
+            postVideoAnnounceIfNeeded(vid, currentVideoTitle, currentVideoAuthor);
+          });
+        } else {
+          postVideoAnnounceIfNeeded(vid, currentVideoTitle, currentVideoAuthor);
         }
-        const label = '♪ 再生開始: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '');
-        pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none', vid || '');
       }
     }
 
@@ -1145,7 +1170,7 @@
         }
       } catch (e) {}
     }
-// === パート7/14 ここまで ===
+// === パート7/15 ここまで ===
 // === パート8/14 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
@@ -1770,7 +1795,7 @@
       const seenMsgKeys = {};
       let initialMsgsLoaded = false;
 
-      roomRef.child('messages').limitToLast(40).once('value', function(initSnap) {
+      roomRef.child('messages').limitToLast(200).once('value', function(initSnap) {
         initSnap.forEach(function(childSnap) {
           const k = childSnap.key, m = childSnap.val();
           if (k && m && !Reflect.get(seenMsgKeys, k)) { Reflect.set(seenMsgKeys, k, true); renderChatItem(m); }
@@ -1779,7 +1804,7 @@
         pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#94a3b8', false, 'join');
       });
 
-      roomRef.child('messages').limitToLast(40).on('child_added', function(snap) {
+      roomRef.child('messages').limitToLast(200).on('child_added', function(snap) {
         if (!initialMsgsLoaded) return;
         const k = snap.key, msg = snap.val();
         if (k && msg && !Reflect.get(seenMsgKeys, k)) {
@@ -1792,7 +1817,7 @@
         }
       });
 
-      roomRef.child('messages').on('value', function(snap) {
+      roomRef.child('messages').limitToLast(1).on('value', function(snap) {
         if (!snap.exists()) { logMsgs.innerHTML = ''; recentChatHistory.length = 0; }
       });
 // === パート12/15 ここまで ===
