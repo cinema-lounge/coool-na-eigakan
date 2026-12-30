@@ -1,4 +1,4 @@
-<!-- === パート1/14 ここから === -->
+<!-- === パート1 ここから === -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -108,8 +108,8 @@
     color: #94a3b8;
     pointer-events: none;
   }
-/* === パート1/14 ここまで === */
-/* === パート2/14 ここから === */
+/* === パート1 ここまで === */
+/* === パート2 ここから === */
   #lobby-overlay {
     display: flex;
     position: fixed;
@@ -288,8 +288,8 @@
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
 </head>
-<!-- === パート2/14 ここまで === -->
-<!-- === パート3/14 ここから === -->
+<!-- === パート2 ここまで === -->
+<!-- === パート3 ここから === -->
 <body>
   <header>
     <div class="btn-group">
@@ -403,8 +403,8 @@
       <button id="btn-reenter" class="active" style="width:100%; justify-content:center; padding:10px; font-weight:bold;">シアター（観客席）に入室する</button>
     </div>
   </div>
-<!-- === パート3/14 ここまで === -->
-<!-- === パート4/14 ここから === -->
+<!-- === パート3 ここまで === -->
+<!-- === パート4 ここから === -->
 <script>
 // === JavaScript 開始 ===
 
@@ -568,8 +568,8 @@
         scene.add(group);
       }
     }
-// === パート4/14 ここまで ===
-// === パート5/14 ここから ===
+// === パート4 ここまで ===
+// === パート5 ここから ===
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -701,8 +701,8 @@
       }
       return g;
     }
-// === パート5/14 ここまで ===
-// === パート6/14 ここから ===
+// === パート5 ここまで ===
+// === パート6 ここから ===
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -932,8 +932,8 @@
       }
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-// === パート6/14 ここまで ===
-// === パート7/15 ここから ===
+// === パート6 ここまで ===
+// === パート7 ここから ===
     let soundOn = true, sharedAudioCtx = null, currentVideoTitle = '', currentVideoAuthor = '', currentVideoMemo = '', currentPlaylistId = '', lastAnnouncedVid = '';
     const recentChatHistory = new Array();
 
@@ -1117,8 +1117,8 @@
         if (data && data.title) syncVideoInfoAndLog(vid, data.title, data.author_name || '', shouldBroadcastLog);
       } catch (e) {}
     }
-// === パート7/15 ここまで ===
-// === パート8/14 ここから ===
+// === パート7 ここまで ===
+// === パート8 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
     let currentPlaylistIndex = 0;
@@ -1219,8 +1219,8 @@
         renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
       }
     }
-// === パート8/14 ここまで ===
-// === パート9/14 ここから ===
+// === パート8 ここまで ===
+// === パート9 ここから ===
     function handleSend() {
       const inp = document.getElementById('chat-input');
       let txt = inp.value.trim();
@@ -1384,8 +1384,8 @@
         }
       } catch (e) {}
     }
-// === パート9/14 ここまで ===
-// === パート10/15 ここから ===
+// === パート9 ここまで ===
+// === パート10 ここから ===
     let isFetchingPlaylistIds = false, initialTargetVid = '', seekWatchTimer = null, lastKnownPlayTime = 0, isDraggingCustomSeek = false;
 
     function fmtSecText(s) {
@@ -1514,8 +1514,8 @@
       playSingleVideoDirectly(firstVid, 0, true);
       return true;
     }
-// === パート10/15 ここまで ===
-// === パート11/14 ここから ===
+// === パート10 ここまで ===
+// === パート11 ここから ===
     let isVideoEndedLocally = false;
 
     function loadYtVideo(vid, broadcast, listId, listIndex, seekTime, autoPlay, incomingVids) {
@@ -1636,7 +1636,7 @@
         ytPlayer = new YT.Player('yt-player-frame', playerCfg);
       }
     }
-// === パート11/14 ここまで ===
+// === パート11 ここまで ===
 // === パート12 ここから ===
     let heartbeatTimer = null, connectedRef = null, connectedHandler = null;
     let disconnectLeaveRef = null, hasJoinedRoomOnce = false, wasServerDisconnected = false;
@@ -1659,13 +1659,19 @@
       });
     }
 
-    function recordEnterIfNotDuplicate(enterText) {
+    function recordEnterIfNotDuplicate(enterText, forceWrite) {
       if (!roomRef) return;
       const pName = player.name;
       const enterMsg = pName + ' がシアターに入室しました';
       const returnMsg = pName + ' が座席に戻りました';
       const leaveMsg = pName + ' が退室しました';
       const lobbyMsg = pName + ' がロビーへ退席しました';
+
+      if (forceWrite) {
+        pushChatMessage('sys', 'シアター案内', enterText, '#94a3b8', false, 'join');
+        armServerDisconnectLeave();
+        return;
+      }
 
       roomRef.child('messages').limitToLast(30).once('value', function(snap) {
         let lastState = 'none';
@@ -1724,7 +1730,7 @@
           syncMyPresence();
           if (hasJoinedRoomOnce && wasServerDisconnected) {
             wasServerDisconnected = false;
-            recordEnterIfNotDuplicate(player.name + ' がシアターに入室しました');
+            recordEnterIfNotDuplicate(player.name + ' がシアターに入室しました', false);
           }
         } else {
           if (hasJoinedRoomOnce) wasServerDisconnected = true;
@@ -1807,8 +1813,10 @@
           if (k && m && !Reflect.get(seenMsgKeys, k)) { Reflect.set(seenMsgKeys, k, true); renderChatItem(m); }
         });
         initialMsgsLoaded = true;
-        hasJoinedRoomOnce = true;
-        recordEnterIfNotDuplicate(player.name + ' がシアターに入室しました');
+        setTimeout(function() {
+          hasJoinedRoomOnce = true;
+          recordEnterIfNotDuplicate(player.name + ' がシアターに入室しました', true);
+        }, 2000);
       });
 
       roomRef.child('messages').limitToLast(200).on('child_added', function(snap) {
@@ -1828,7 +1836,7 @@
         if (!snap.exists()) { logMsgs.innerHTML = ''; recentChatHistory.length = 0; }
       });
 // === パート12 ここまで ===
-// === パート13/15 ここから ===
+// === パート13 ここから ===
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
         if (!v || !v.id) { pendingYtLoad = null; return; }
@@ -1888,7 +1896,7 @@
         if (snap.val() === true) { apiLimitReached = true; document.getElementById('closed-overlay').style.display = 'flex'; }
       });
     }
-// === パート13/15 ここまで ===
+// === パート13 ここまで ===
 // === パート14 ここから ===
     function switchMode(mode) {
       currentMode = mode;
@@ -2005,7 +2013,7 @@
       }
     };
 // === パート14 ここまで ===
-// === パート15/15 ここから ===
+// === パート15 ここから ===
     document.getElementById('btn-clear-chat').onclick = function() {
       if (!confirm('この部屋のチャット履歴とAIの会話記憶を全員の画面からリセットしますか？')) return;
       logMsgs.innerHTML = '';
