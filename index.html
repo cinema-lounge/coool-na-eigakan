@@ -1637,20 +1637,63 @@
       }
     }
 // === パート11/14 ここまで ===
-// === パート12/15 ここから ===
+// === パート12 ここから ===
     let heartbeatTimer = null, connectedRef = null, connectedHandler = null;
-    const pendingLeaveTimers = {};
+    let disconnectLeaveRef = null, hasJoinedRoomOnce = false, wasServerDisconnected = false;
 
-    function shouldRecordLeaveAsReporter() {
-      const ids = new Array(myPlayerId), rKeys = Object.keys(remotePlayers);
-      for (let i = 0; i < rKeys.length; i++) { ids.push(Reflect.get(rKeys, i)); }
-      ids.sort();
-      return Reflect.get(ids, 0) === myPlayerId;
+    function armServerDisconnectLeave() {
+      if (!roomRef) return;
+      if (disconnectLeaveRef) {
+        try { disconnectLeaveRef.onDisconnect().cancel(); } catch (e) {}
+      }
+      const msgRef = roomRef.child('messages').push();
+      disconnectLeaveRef = msgRef;
+      msgRef.onDisconnect().set({
+        senderId: 'sys',
+        name: 'シアター案内',
+        text: player.name + ' が退室しました',
+        color: '#94a3b8',
+        isPlayer: false,
+        soundType: 'none',
+        ts: firebase.database.ServerValue.TIMESTAMP
+      });
     }
 
-    function clearPendingLeave(id) {
-      const t = Reflect.get(pendingLeaveTimers, id);
-      if (t) { clearTimeout(t); Reflect.deleteProperty(pendingLeaveTimers, id); }
+    function recordEnterIfNotDuplicate(enterText) {
+      if (!roomRef) return;
+      const pName = player.name;
+      const enterMsg = pName + ' がシアターに入室しました';
+      const returnMsg = pName + ' が座席に戻りました';
+      const leaveMsg = pName + ' が退室しました';
+      const lobbyMsg = pName + ' がロビーへ退席しました';
+
+      roomRef.child('messages').limitToLast(30).once('value', function(snap) {
+        let lastState = 'none';
+        snap.forEach(function(childSnap) {
+          const m = childSnap.val();
+          if (m && m.name === 'シアター案内' && typeof m.text === 'string') {
+            if (m.text === enterMsg || m.text === returnMsg) lastState = 'in';
+            else if (m.text === lobbyMsg) lastState = 'lobby';
+            else if (m.text === leaveMsg) lastState = 'out';
+          }
+        });
+
+        if (enterText === returnMsg) {
+          if (lastState !== 'in') {
+            pushChatMessage('sys', 'シアター案内', returnMsg, '#94a3b8', false, 'join');
+          }
+          armServerDisconnectLeave();
+          return;
+        }
+
+        if (lastState === 'in' || lastState === 'lobby') {
+          armServerDisconnectLeave();
+          return;
+        }
+
+        pushChatMessage('sys', 'シアター案内', enterMsg, '#94a3b8', false, 'join');
+        armServerDisconnectLeave();
+      });
     }
 
     function joinRoom(roomId) {
@@ -1659,9 +1702,15 @@
         connectedRef.off('value', connectedHandler);
         connectedRef = null; connectedHandler = null;
       }
+      if (disconnectLeaveRef) {
+        try { disconnectLeaveRef.onDisconnect().cancel(); } catch (e) {}
+        disconnectLeaveRef = null;
+      }
       if (roomRef) { roomRef.child('players/' + myPlayerId).remove(); roomRef.off(); }
       if (heartbeatTimer) clearInterval(heartbeatTimer);
 
+      hasJoinedRoomOnce = false;
+      wasServerDisconnected = false;
       currentRoomId = roomId || 'cinema-01';
       roomRef = fbDb.ref('rooms/' + currentRoomId);
       roomRef.child('players/' + myPlayerId).onDisconnect().remove();
@@ -1669,9 +1718,16 @@
 
       connectedRef = fbDb.ref('.info/connected');
       connectedHandler = function(snap) {
-        if (snap.val() === true && roomRef) {
+        if (!roomRef) return;
+        if (snap.val() === true) {
           roomRef.child('players/' + myPlayerId).onDisconnect().remove();
           syncMyPresence();
+          if (hasJoinedRoomOnce && wasServerDisconnected) {
+            wasServerDisconnected = false;
+            recordEnterIfNotDuplicate(player.name + ' がシアターに入室しました');
+          }
+        } else {
+          if (hasJoinedRoomOnce) wasServerDisconnected = true;
         }
       };
       connectedRef.on('value', connectedHandler);
@@ -1706,13 +1762,9 @@
           if (id === myPlayerId) continue;
           const d = Reflect.get(val, id);
           if (!d || d.name === player.name) continue;
-          clearPendingLeave(id);
 
           let rp = Reflect.get(remotePlayers, id);
           if (rp && d.joinedAt && rp.joinedAt && d.joinedAt > rp.joinedAt) {
-            if (rp.name !== player.name && shouldRecordLeaveAsReporter()) {
-              pushChatMessage('sys', 'シアター案内', rp.name + ' が退室しました', '#94a3b8', false, 'none');
-            }
             if (rp.mesh) scene.remove(rp.mesh);
             if (rp.labelEl) rp.labelEl.remove();
             Reflect.deleteProperty(remotePlayers, id); rp = null;
@@ -1732,21 +1784,13 @@
         const curIds = Object.keys(remotePlayers);
         for (let i = 0; i < curIds.length; i++) {
           const cid = Reflect.get(curIds, i);
-          if (!Reflect.get(val, cid) && !Reflect.get(pendingLeaveTimers, cid)) {
-            const timerId = setTimeout(function() {
-              Reflect.deleteProperty(pendingLeaveTimers, cid);
-              const rem = Reflect.get(remotePlayers, cid);
-              if (rem) {
-                Reflect.deleteProperty(remotePlayers, cid);
-                if (rem.name && rem.name !== player.name && shouldRecordLeaveAsReporter()) {
-                  pushChatMessage('sys', 'シアター案内', rem.name + ' が退室しました', '#94a3b8', false, 'none');
-                }
-                if (rem.mesh) scene.remove(rem.mesh);
-                if (rem.labelEl) rem.labelEl.remove();
-                updateRoomBadge(); wakeRender(800);
-              }
-            }, 2500);
-            Reflect.set(pendingLeaveTimers, cid, timerId);
+          if (!Reflect.get(val, cid)) {
+            const rem = Reflect.get(remotePlayers, cid);
+            if (rem) {
+              Reflect.deleteProperty(remotePlayers, cid);
+              if (rem.mesh) scene.remove(rem.mesh);
+              if (rem.labelEl) rem.labelEl.remove();
+            }
           }
         }
         updateRoomBadge(); wakeRender(1600);
@@ -1763,7 +1807,8 @@
           if (k && m && !Reflect.get(seenMsgKeys, k)) { Reflect.set(seenMsgKeys, k, true); renderChatItem(m); }
         });
         initialMsgsLoaded = true;
-        pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#94a3b8', false, 'join');
+        hasJoinedRoomOnce = true;
+        recordEnterIfNotDuplicate(player.name + ' がシアターに入室しました');
       });
 
       roomRef.child('messages').limitToLast(200).on('child_added', function(snap) {
@@ -1782,7 +1827,7 @@
       roomRef.child('messages').limitToLast(1).on('value', function(snap) {
         if (!snap.exists()) { logMsgs.innerHTML = ''; recentChatHistory.length = 0; }
       });
-// === パート12/15 ここまで ===
+// === パート12 ここまで ===
 // === パート13/15 ここから ===
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
@@ -1844,7 +1889,7 @@
       });
     }
 // === パート13/15 ここまで ===
-// === パート14/15 ここから ===
+// === パート14 ここから ===
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
@@ -1956,10 +2001,10 @@
         joinRoom(rm);
       } else {
         syncMyPresence();
-        pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#94a3b8', false, 'join');
+        recordEnterIfNotDuplicate(player.name + ' が座席に戻りました');
       }
     };
-// === パート14/15 ここまで ===
+// === パート14 ここまで ===
 // === パート15/15 ここから ===
     document.getElementById('btn-clear-chat').onclick = function() {
       if (!confirm('この部屋のチャット履歴とAIの会話記憶を全員の画面からリセットしますか？')) return;
